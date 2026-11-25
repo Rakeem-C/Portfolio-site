@@ -108,14 +108,25 @@ export const POST: APIRoute = async ({ request, url }) => {
     at: new Date().toISOString(),
   };
 
+  const redact = (value: unknown) =>
+    String(value ?? '')
+      .replace(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi, '[redacted-email]')
+      .slice(0, 300);
+
+  let smtpPort: number | undefined;
+  let smtpSecure: boolean | undefined;
   try {
     if (useSmtp) {
-      const port = Number(process.env.SMTP_PORT || 587);
+      const parsedPort = Number(process.env.SMTP_PORT?.trim());
+      const port = Number.isInteger(parsedPort) && parsedPort > 0 ? parsedPort : 587;
+      const secure = port === 465 || (port !== 587 && process.env.SMTP_SECURE?.trim().toLowerCase() === 'true');
+      smtpPort = port;
+      smtpSecure = secure;
       const transport = nodemailer.createTransport({
         host: process.env.SMTP_HOST?.trim() || 'smtp.protonmail.ch',
         port,
-        secure: process.env.SMTP_SECURE?.trim().toLowerCase() === 'true' || port === 465,
-        requireTLS: true,
+        secure,
+        requireTLS: !secure,
         auth: { user: smtpUser, pass: smtpPassword },
         connectionTimeout: 8000,
         greetingTimeout: 8000,
@@ -128,7 +139,14 @@ export const POST: APIRoute = async ({ request, url }) => {
         subject: payload.subject,
         text: `From: ${name} <${email}>\n\n${message}`,
       });
-      if (result.accepted.length !== 1 || result.rejected.length > 0) return fail(502);
+      if (result.accepted.length !== 1 || result.rejected.length > 0) {
+        console.error('[contact] smtp rejected', JSON.stringify({
+          acceptedCount: result.accepted.length,
+          rejectedCount: result.rejected.length,
+          response: redact(result.response),
+        }));
+        return fail(502);
+      }
     } else if (useResend) {
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
@@ -146,7 +164,10 @@ export const POST: APIRoute = async ({ request, url }) => {
           text: `From: ${name} <${email}>\n\n${message}`,
         }),
       });
-      if (!res.ok) return fail(502);
+      if (!res.ok) {
+        console.error('[contact] resend failed', JSON.stringify({ status: res.status }));
+        return fail(502);
+      }
     } else if (process.env.CONTACT_WEBHOOK_URL) {
       // Optional extras for receivers that need auth and/or a different shape:
       // CONTACT_WEBHOOK_AUTH   -> sent as `Authorization: Bearer <value>`
@@ -172,11 +193,25 @@ export const POST: APIRoute = async ({ request, url }) => {
         },
         body,
       });
-      if (!res.ok) return fail(502);
+      if (!res.ok) {
+        console.error('[contact] webhook failed', JSON.stringify({ status: res.status }));
+        return fail(502);
+      }
     } else {
       return fail(503);
     }
-  } catch {
+  } catch (error) {
+    const e = error as { code?: unknown; command?: unknown; responseCode?: unknown; response?: unknown; message?: unknown };
+    console.error('[contact] transport error', JSON.stringify({
+      transport: useSmtp ? 'smtp' : useResend ? 'resend' : 'webhook',
+      smtpPort,
+      smtpSecure,
+      code: typeof e?.code === 'string' ? e.code : undefined,
+      command: typeof e?.command === 'string' ? e.command : undefined,
+      responseCode: typeof e?.responseCode === 'number' ? e.responseCode : undefined,
+      response: redact(e?.response),
+      message: redact(e?.message),
+    }));
     return fail(502);
   }
 
