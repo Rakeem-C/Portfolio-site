@@ -22,17 +22,10 @@ const projects = [
     type: 'Game · Action RPG',
     title: 'Lost Souls',
     period: '2026',
-    desc: 'An open-world action RPG I built for the browser. You play as Iri, a courier. Nine years after your son Oriel disappears, a letter arrives in his handwriting.',
-    points: [
-      'Play three notes on a harp to cross into the Undertow and find paths hidden beneath the water.',
-      'Open portals, summon asteroids and climb roaming giants to gain their powers.',
-      'Answer Oriel’s letters and recruit crews to unlock a third ending.',
-    ],
-    stack: 'JavaScript · Three.js · WebGL · Web Audio · Vite',
+    desc: 'Nine years after his son Oriel vanishes, Iri receives a letter in Oriel’s handwriting. To bring him home, Iri must cross between the worlds of the living and the dead.',
     img: '/images/lost-souls.jpg',
     alt: 'Lost Souls title screen with Iri in Saffron Quay beneath a passing airship',
     link: { href: 'https://play-lost-souls.vercel.app/', label: 'Play Now →' },
-    note: 'Progress is saved in the browser on this device.',
   },
   {
     type: 'App · Meetings',
@@ -84,10 +77,10 @@ const projects = [
           {p.img && <img class="shot" src={p.img} alt={p.alt} width="720" height="405" loading="lazy" />}
           <h2>{p.title}</h2>
           <p class="desc">{p.desc}</p>
-          <ul>
+          {p.points && <ul>
             {p.points.map((pt) => <li>{pt}</li>)}
-          </ul>
-          <p class="stack label">{p.stack}</p>
+          </ul>}
+          {p.stack && <p class="stack label">{p.stack}</p>}
           {p.link && <a class="btn" href={p.link.href}>{p.link.label}</a>}
           {p.note && <p class="note">{p.note}</p>}
         </div>
@@ -107,6 +100,7 @@ const projects = [
   .shot[src="/images/open-meet.jpg"] { object-position: left center; }
   .main h2 { font-size: clamp(1.7rem, 3.2vw, 2.4rem); }
   .desc { color: var(--ink-2); max-width: 40em; }
+  .desc + .btn { margin-top: 20px; }
   ul { margin: 16px 0 20px; padding-left: 1.1em; }
   li { color: var(--ink-2); margin-bottom: .45em; }
   li::marker { color: var(--accent); }
